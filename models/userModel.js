@@ -7,6 +7,17 @@ const userSchema = mongoose.Schema({
         required: [true, "Please enter your full name"],
         trim: true,
     },
+    email: {
+        type: String,
+        required: [true, "Please enter your email address"],
+        unique: true,
+        trim: true,
+        lowercase: true,
+        match: [
+            /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/,
+            "Please enter a valid email address"
+        ],
+    },
     mobile: {
         type: String,
         required: [true, "Please enter your mobile number"],

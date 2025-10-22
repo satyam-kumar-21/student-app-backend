@@ -9,22 +9,29 @@ const generateToken = (id) => {
 // Register
 export const registerUser = async(req, res) => {
     try {
-        const { name, mobile, password } = req.body;
+        const { name, email, mobile, password } = req.body;
 
-        if (!name || !mobile || !password) {
-            return res.status(400).json({ message: "All fields are required" });
+        if (!name || (!email && !mobile) || !password) {
+            return res.status(400).json({ message: "Name, password and email or mobile are required" });
         }
 
-        const existingUser = await User.findOne({ mobile });
-        if (existingUser) {
-            return res.status(400).json({ message: "Mobile number already registered" });
+        // Check if email or mobile already exists
+        if (email) {
+            const existingEmail = await User.findOne({ email });
+            if (existingEmail) return res.status(400).json({ message: "Email already registered" });
         }
 
-        const user = await User.create({ name, mobile, password });
+        if (mobile) {
+            const existingMobile = await User.findOne({ mobile });
+            if (existingMobile) return res.status(400).json({ message: "Mobile number already registered" });
+        }
+
+        const user = await User.create({ name, email, mobile, password });
 
         res.status(201).json({
             _id: user._id,
             name: user.name,
+            email: user.email,
             mobile: user.mobile,
             token: generateToken(user._id),
         });
@@ -33,21 +40,30 @@ export const registerUser = async(req, res) => {
     }
 };
 
-// Login
+// Login (email or mobile)
 export const loginUser = async(req, res) => {
     try {
-        const { mobile, password } = req.body;
+        const { identifier, password } = req.body; // identifier can be email or mobile
 
-        const user = await User.findOne({ mobile });
+        if (!identifier || !password) {
+            return res.status(400).json({ message: "Email/Mobile and password are required" });
+        }
+
+        // Find user by email or mobile
+        const user = await User.findOne({
+            $or: [{ email: identifier }, { mobile: identifier }]
+        });
+
         if (user && (await user.matchPassword(password))) {
             res.json({
                 _id: user._id,
                 name: user.name,
+                email: user.email,
                 mobile: user.mobile,
                 token: generateToken(user._id),
             });
         } else {
-            res.status(401).json({ message: "Invalid mobile number or password" });
+            res.status(401).json({ message: "Invalid email/mobile or password" });
         }
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -65,33 +81,38 @@ export const getMe = async(req, res) => {
     }
 };
 
-// Update user (name and mobile)
+// Update user (name, email, mobile)
 export const updateUser = async(req, res) => {
     try {
         const user = await User.findById(req.user.id);
         if (!user) return res.status(404).json({ message: "User not found" });
 
-        const { name, mobile } = req.body;
-        if (!name || !mobile) {
-            return res.status(400).json({ message: "Name and mobile are required" });
+        const { name, email, mobile } = req.body;
+        if (!name || (!email && !mobile)) {
+            return res.status(400).json({ message: "Name and email or mobile are required" });
         }
 
-        // Check if the new mobile number is already used by someone else
-        if (mobile !== user.mobile) {
+        // Check if new email or mobile is already in use
+        if (email && email !== user.email) {
+            const emailExists = await User.findOne({ email });
+            if (emailExists) return res.status(400).json({ message: "Email already in use" });
+        }
+
+        if (mobile && mobile !== user.mobile) {
             const mobileExists = await User.findOne({ mobile });
-            if (mobileExists) {
-                return res.status(400).json({ message: "Mobile number already in use" });
-            }
+            if (mobileExists) return res.status(400).json({ message: "Mobile number already in use" });
         }
 
         user.name = name;
-        user.mobile = mobile;
+        if (email) user.email = email;
+        if (mobile) user.mobile = mobile;
 
         const updatedUser = await user.save();
 
         res.status(200).json({
             _id: updatedUser._id,
             name: updatedUser.name,
+            email: updatedUser.email,
             mobile: updatedUser.mobile,
             token: generateToken(updatedUser._id),
         });
